@@ -41,8 +41,8 @@ Command-line tools and language toolchains are installed with mise wherever poss
 
 Update rules in `mise_config.toml`:
 - **mise itself** updates automatically (`self_update.auto`, checked weekly).
-- **Tools** (zellij, helix, neovim, rust, uv, ruff, language servers) have `auto_update = true`. mise checks at most once a day and updates a tool just before it runs.
-- **Language runtimes** (node, npm, pnpm, java, python, ruby, flutter) are pinned to a version line and never update on their own. `mise up` moves each one to the newest release within its pin. `mise up --bump <tool>` jumps to a new major version and updates the pin. `mise outdated` shows what's available. Their versions live in `mise_config.toml`. If a tool already exists outside mise (snap, cargo, ...), the script asks whether to add a mise copy; the mise copy takes priority on PATH.
+- **Tools** (zellij, helix, neovim, gh, rust, uv, ruff, language servers) have `auto_update = true`. mise checks at most once a day and updates a tool just before it runs.
+- **Language runtimes** (node, npm, pnpm, java, python, ruby, go, flutter) are pinned to a version line and never update on their own. `mise up` moves each one to the newest release within its pin. `mise up --bump <tool>` jumps to a new major version and updates the pin. `mise outdated` shows what's available. Their versions live in `mise_config.toml`. If a tool already exists outside mise (snap, cargo, ...), the script asks whether to add a mise copy; the mise copy takes priority on PATH.
 
 ## File mapping
 

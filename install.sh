@@ -340,7 +340,7 @@ setup_mise() {
   fi
   link mise_config.toml "$HOME/.config/mise/config.toml"
   export PATH="$MISE_SHIMS:$PATH"   # make mise-installed tools visible to this script
-  if ask_yes_no "Install the other tools in mise_config.toml now (rust, node, python, java, ruby, flutter, uv, ...)?"; then
+  if ask_yes_no "Install the other tools in mise_config.toml now (rust, node, python, java, ruby, go, flutter, uv, ...)?"; then
     run mise install
   else
     warn "skipped; run 'mise install' later to install them"
