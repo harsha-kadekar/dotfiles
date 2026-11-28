@@ -1,0 +1,28 @@
+[tools]
+# ---- Language runtimes: pinned, upgrade on purpose with `mise up` ----------
+# The pin keeps the major (or minor, for python/ruby) line; `mise up` moves
+# to the newest release inside it, `mise up --bump <tool>` jumps to a new one.
+node = "26"
+npm = "12"
+pnpm = "12"
+java = "25"
+python = "3.15"
+ruby = "4.0"
+flutter = { version = "3", platforms = { linux-x64 = { url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/linux/flutter_linux_{{ version }}-stable.tar.xz" }, macos-arm64 = { url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_arm64_{{ version }}-stable.zip" }, macos-x64 = { url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/macos/flutter_macos_{{ version }}-stable.zip" }, windows-x64 = { url = "https://storage.googleapis.com/flutter_infra_release/releases/stable/windows/flutter_windows_{{ version }}-stable.zip" } }, version_expr = 'fromJSON(body).releases | filter({ #.channel == "stable" }) | map({ replace(#.version, "-stable", "") }) | sortVersions()', version_list_url = "https://storage.googleapis.com/flutter_infra_release/releases/releases_linux.json" }
+
+# ---- Tools: update themselves (checked at most daily, before they run) -----
+# Rust toolchain (mise drives rustup; cargo/rustc live in ~/.cargo and ~/.rustup)
+rust = { version = "stable", auto_update = true }
+uv = { version = "latest", auto_update = true }
+ruff = { version = "latest", auto_update = true }
+"gem:ruby-lsp" = { version = "latest", auto_update = true }
+"pipx:python-lsp-server" = { version = "latest", auto_update = true }
+
+# Terminal tools (installed by install.sh through mise)
+zellij = { version = "latest", auto_update = true }
+helix = { version = "latest", auto_update = true }
+"aqua:neovim/neovim" = { version = "latest", auto_update = true }
+
+[settings]
+# Update mise itself automatically (checks every self_update.check_duration, default 7d)
+self_update.auto = true

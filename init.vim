@@ -30,4 +30,3 @@ call plug#begin('~/.local/share/nvim/plugged')
 	Plug 'airblade/vim-gitgutter'
 "	Plug 'kaicataldo/material.vim', { 'branch': 'main' }
 call plug#end()
-

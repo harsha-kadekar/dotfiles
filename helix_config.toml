@@ -1,0 +1,4 @@
+theme = "kanagawa-dragon"
+
+[editor.file-picker]
+hidden = false
