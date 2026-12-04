@@ -378,8 +378,7 @@ def restart_command(window: object, cmd: object) -> list:
         return []
     name = os.path.basename(argv[0])
     if name == 'zellij':
-        # Zellij's window title is `<session> | <pane title>`
-        session = (getattr(window, 'title', '') or '').partition(' | ')[0].strip()
+        session = zellij_session(getattr(window, 'title', '') or '', argv)
         return ['zellij', 'attach', '--create', session] if session else argv
     if name == 'claude':
         return ['claude', '--continue']
@@ -451,6 +450,29 @@ add_timer(_tick, INTERVAL, True)
 
 # Zellij's window title: `<session> | <focused pane title>` (session names have no spaces)
 ZELLIJ_TITLE = re.compile(r'^([^\s|]+) \| ')
+
+
+def zellij_session(title: str, argv: object) -> str:
+    """Name of the Zellij session a window shows: from Zellij's title
+    (`<session> | <pane>`) when it has set one, which also follows session
+    switches; else from the zellij command line (`zellij attach -c NAME`,
+    `zellij -s NAME`), e.g. just after start-up, before Zellij sets its title
+    and the title is still the command kitty's shell integration put there."""
+    m = ZELLIJ_TITLE.match(title or '')
+    if m:
+        return m.group(1)
+    args = shlex.split(argv) if isinstance(argv, str) else list(argv or ())
+    args = args[1:]
+    for i, a in enumerate(args):
+        if a in ('-s', '--session') and i + 1 < len(args):
+            return args[i + 1]
+        if a.startswith('--session='):
+            return a.split('=', 1)[1]
+    if args[:1] in (['attach'], ['a']):
+        for a in args[1:]:
+            if not a.startswith('-'):
+                return a
+    return ''
 LOCAL_HOST = socket.gethostname().split('.')[0].lower()
 PROMPT_TITLE = re.compile(r'^[^@\s]+@([^:\s]+):')   # Oh My Zsh prompt: user@host:dir
 
@@ -566,7 +588,7 @@ def window_target(w: object) -> tuple:
         if name == 'zellij':
             title = getattr(w, 'title', '') or ''
             host, args = zellij_target(title)
-            return host, args, title.partition(' | ')[0].strip()
+            return host, args, zellij_session(title, argv)
         if name == 'ssh':
             args = argv[1:]
         elif name == 'kitten' and argv[1:2] == ['ssh']:
