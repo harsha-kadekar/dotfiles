@@ -103,6 +103,10 @@ source $ZSH/oh-my-zsh.sh
 # alias zshconfig="mate ~/.zshrc"
 # alias ohmyzsh="mate ~/.oh-my-zsh"
 alias dry-run-blog="bundle exec jekyll serve"
+
+# In kitty, `kitten ssh` copies kitty's terminfo to the remote host (like
+# Ghostty's ssh-terminfo), so the remote shell understands TERM=xterm-kitty.
+[[ $TERM == xterm-kitty ]] && (( $+commands[kitten] )) && alias ssh='kitten ssh'
 # Machine-specific settings (not in the dotfiles repo). install.sh writes the
 # WORKSPACE folder here; put anything else that differs per machine in it too.
 [[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
@@ -122,7 +126,3 @@ unset _brew
 
 (( $+commands[mise] )) && eval "$(mise activate zsh)"
 umask 002
-
-
-# Pinned CPU/MEM bar at the top of the terminal (skipped inside zellij/tmux)
-[[ -f ~/.zsh_sysbar.zsh ]] && source ~/.zsh_sysbar.zsh

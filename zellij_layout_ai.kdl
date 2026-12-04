@@ -1,66 +1,15 @@
-// "AI" layout: two tabs (vanara, code) with a zjstatus bar on top and
-// Zellij's key-hint status bar at the bottom. Default layout (see config.kdl).
+// "AI" layout: two tabs (vanara, code) with Zellij's own bars: the tab bar on
+// top (it shows Zellij 0.46's attention status, e.g. a pane that needs you)
+// and the key-hint status bar at the bottom. Default layout (see config.kdl).
+// CPU, load, memory and 💻 / ☁️ <host> are shown in kitty's tab bar instead
+// (kitty_tab_bar.py).
 // Goes to $HOME/.config/zellij/layouts/AI.kdl (install.sh links it).
-// zjstatus docs: https://github.com/dj95/zjstatus/wiki
 layout {
     default_tab_template {
-        // ---- Top bar: zjstatus --------------------------------------------
         pane size=1 borderless=true {
-            plugin location="file:~/.config/zellij/plugins/zjstatus.wasm" {
-                // Catppuccin Mocha palette
-                color_base     "#1e1e2e"
-                color_mantle   "#181825"
-                color_surface0 "#313244"
-                color_overlay0 "#6c7086"
-                color_text     "#cdd6f4"
-                color_blue     "#89b4fa"
-                color_green    "#a6e3a1"
-                color_peach    "#fab387"
-                color_mauve    "#cba6f7"
-                color_red      "#f38ba8"
-                color_yellow   "#f9e2af"
-
-                format_left   "{mode} {tabs}"
-                format_right  "{command_sys}  #[fg=$base,bg=$mauve,bold] {session} "
-                format_space  "#[bg=$mantle]"
-                format_hide_on_overlength "true"
-                format_precedence "lrc"
-
-                // Mode badge
-                mode_normal        "#[fg=$base,bg=$blue,bold] NORMAL "
-                mode_locked        "#[fg=$base,bg=$overlay0,bold] LOCKED "
-                mode_pane          "#[fg=$base,bg=$green,bold] PANE "
-                mode_tab           "#[fg=$base,bg=$green,bold] TAB "
-                mode_resize        "#[fg=$base,bg=$peach,bold] RESIZE "
-                mode_move          "#[fg=$base,bg=$peach,bold] MOVE "
-                mode_scroll        "#[fg=$base,bg=$yellow,bold] SCROLL "
-                mode_enter_search  "#[fg=$base,bg=$yellow,bold] SEARCH "
-                mode_search        "#[fg=$base,bg=$yellow,bold] SEARCH "
-                mode_rename_tab    "#[fg=$base,bg=$red,bold] RENAME TAB "
-                mode_rename_pane   "#[fg=$base,bg=$red,bold] RENAME PANE "
-                mode_session       "#[fg=$base,bg=$mauve,bold] SESSION "
-                mode_tmux          "#[fg=$base,bg=$red,bold] TMUX "
-                mode_default_to_mode "normal"
-
-                // Tabs
-                tab_normal              "#[fg=$text,bg=$surface0] {index}:{name} "
-                tab_normal_fullscreen   "#[fg=$text,bg=$surface0] {index}:{name} [] "
-                tab_normal_sync         "#[fg=$text,bg=$surface0] {index}:{name} <> "
-                tab_active              "#[fg=$base,bg=$peach,bold] {index}:{name} "
-                tab_active_fullscreen   "#[fg=$base,bg=$peach,bold] {index}:{name} [] "
-                tab_active_sync         "#[fg=$base,bg=$peach,bold] {index}:{name} <> "
-                tab_separator           "#[bg=$mantle] "
-
-                // CPU (with one bar per core), load and memory, every 2 seconds.
-                // The script prints its own colours (yellow > 80%, red > 90%).
-                command_sys_command    "bash -c ~/.config/zellij/sysstat.sh"
-                command_sys_format     "{stdout}"
-                command_sys_interval   "2"
-                command_sys_rendermode "dynamic"
-            }
+            plugin location="tab-bar"
         }
         children
-        // ---- Bottom bar: Zellij's status bar with key hints ----------------
         pane size=1 borderless=true {
             plugin location="status-bar"
         }

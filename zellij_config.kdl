@@ -339,7 +339,7 @@ theme "catppuccin-mocha"
 // (Requires restart)
 //
 // default_layout "compact"
-// Customised: the "AI" layout (layouts/AI.kdl: vanara + code tabs, zjstatus top bar)
+// Customised: the "AI" layout (layouts/AI.kdl: vanara + code tabs, Zellij's own bars)
 default_layout "AI"
 
 // Choose the mode that zellij uses when starting up and returns to after actions.
@@ -1110,3 +1110,4 @@ web_client {
 //     // Show the program and command text in desktop notifications.
 //     notification_details true
 // }
+show_startup_tips false

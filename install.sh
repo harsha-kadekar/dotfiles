@@ -20,7 +20,6 @@ set -euo pipefail
 DOTFILES="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 BACKUP_DIR="$HOME/.dotfiles_backup/$(date +%Y%m%d-%H%M%S)"
 DRY_RUN=0
-ZJSTATUS_VERSION="v0.25.0"     # https://github.com/dj95/zjstatus/releases (needs zellij >= 0.45)
 JBMONO_VERSION="2.304"         # https://github.com/JetBrains/JetBrainsMono/releases (direct download)
 LOCAL_ZSHRC="$HOME/.zshrc.local"   # machine-specific settings, not in the repo
 [[ "${1:-}" == "--dry-run" || "${1:-}" == "-n" ]] && DRY_RUN=1
@@ -191,7 +190,23 @@ install_ghostty() {
   esac
 }
 
-# JetBrains Mono font (used by ghostty_config)
+# kitty is a GUI app too, so it comes from the system, not mise.
+# https://sw.kovidgoyal.net/kitty/binary/
+have_kitty() {
+  have kitty || [[ -d /Applications/kitty.app || -d "$HOME/Applications/kitty.app" ]]
+}
+install_kitty() {
+  case "$OS" in
+    macos)                run brew install --cask kitty ;;
+    arch|debian|fedora)   pkg_install kitty ;;
+    rhel) # not in the RHEL repositories: kitty's official installer, in ~/.local
+          run sh -c 'curl -fsSL https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n' || return 1
+          run mkdir -p "$HOME/.local/bin"
+          run ln -sf "$HOME/.local/kitty.app/bin/kitty" "$HOME/.local/kitty.app/bin/kitten" "$HOME/.local/bin/" ;;
+  esac
+}
+
+# JetBrains Mono font (used by ghostty_config and kitty.conf)
 have_font() {
   if [[ "$OS" == macos ]]; then
     ls "$HOME/Library/Fonts"/JetBrainsMono* /Library/Fonts/JetBrainsMono* >/dev/null 2>&1
@@ -369,8 +384,7 @@ setup_zsh() {
     fi
   done
 
-  link zshrc          "$HOME/.zshrc"
-  link zsh_sysbar.zsh "$HOME/.zsh_sysbar.zsh"
+  link zshrc "$HOME/.zshrc"
 
   if [[ "$(basename "${SHELL:-}")" != zsh ]] && ask_yes_no "Make zsh your default shell?"; then
     set_default_shell
@@ -397,29 +411,24 @@ setup_ghostty() {
   link ghostty_config "$HOME/.config/ghostty/config"
 }
 
+setup_kitty() {
+  info "kitty"
+  if have_kitty; then
+    ok "kitty is installed"
+  elif ask_install "kitty"; then
+    install_kitty || { warn "kitty not installed; not linking its config"; return 0; }
+  else
+    warn "skipped kitty"; return 0
+  fi
+  link kitty.conf       "$HOME/.config/kitty/kitty.conf"
+  link kitty_tab_bar.py "$HOME/.config/kitty/tab_bar.py"
+}
+
 setup_zellij() {
   info "Zellij"
   ensure_mise_tool "Zellij" zellij zellij || return 0
   link zellij_config.kdl     "$HOME/.config/zellij/config.kdl"
   link zellij_layout_ai.kdl  "$HOME/.config/zellij/layouts/AI.kdl"
-  link zellij_sysstat.sh     "$HOME/.config/zellij/sysstat.sh"
-
-  # zjstatus plugin for the top bar (pinned; bump ZJSTATUS_VERSION to update).
-  local wasm="$HOME/.config/zellij/plugins/zjstatus.wasm"
-  local url="https://github.com/dj95/zjstatus/releases/download/$ZJSTATUS_VERSION/zjstatus.wasm"
-  if [[ -f "$wasm" && "$(cat "$wasm.version" 2>/dev/null)" == "$ZJSTATUS_VERSION" ]]; then
-    ok "zjstatus $ZJSTATUS_VERSION is installed"
-  elif ask_install "zjstatus $ZJSTATUS_VERSION (Zellij top bar plugin)"; then
-    run mkdir -p "$(dirname "$wasm")"
-    if run curl -fsSLo "$wasm" "$url"; then
-      (( DRY_RUN )) || echo "$ZJSTATUS_VERSION" > "$wasm.version"
-      ok "zjstatus installed; in Zellij, focus the top bar and press 'y' to grant its permissions"
-    else
-      fail "zjstatus download failed ($url)"
-    fi
-  else
-    warn "skipped zjstatus (the AI layout's top bar will be empty)"
-  fi
 }
 
 setup_nvim() {
@@ -451,6 +460,7 @@ main() {
   setup_mise
   setup_zsh
   setup_ghostty
+  setup_kitty
   setup_zellij
   setup_nvim
   setup_helix

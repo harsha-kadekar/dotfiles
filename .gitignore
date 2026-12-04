@@ -1,3 +1,4 @@
 build
 .history
 .idea
+__pycache__/

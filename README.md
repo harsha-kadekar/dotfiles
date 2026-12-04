@@ -31,11 +31,12 @@ Supported systems: **macOS, Ubuntu/Debian, Fedora, RHEL/Rocky/AlmaLinux and Arch
 | [mise](https://mise.jdx.dev) | official installer | official installer | official installer | official installer | official installer |
 | Zellij, Neovim, Helix | mise | mise | mise | mise | mise |
 | Ghostty | `brew --cask ghostty` | apt (Ubuntu 26.04+), else snap | COPR `scottames/ghostty` (community) | not packaged: [build from source](https://ghostty.org/docs/install/build) | pacman |
+| kitty | `brew --cask kitty` | apt | dnf | [official installer](https://sw.kovidgoyal.net/kitty/binary/) to `~/.local/kitty.app` | pacman |
 | JetBrains Mono font | `brew --cask font-jetbrains-mono` | `fonts-jetbrains-mono` | `jetbrains-mono-fonts` | download from JetBrains to `~/.local/share/fonts` | `ttf-jetbrains-mono` |
 
-Extras it offers everywhere: Oh My Zsh with zsh-autosuggestions and zsh-syntax-highlighting, zsh as the default shell, vim-plug, the zjstatus plugin, and the runtimes in `mise_config.toml`. On macOS the script also runs with the built-in bash 3.2. `DOTFILES_OS=macos|debian|fedora|rhel|arch` overrides detection, which is useful with `--dry-run` to preview another system. Without a terminal (piped/CI), every question is answered skip/no.
+Extras it offers everywhere: Oh My Zsh with zsh-autosuggestions and zsh-syntax-highlighting, zsh as the default shell, vim-plug, and the runtimes in `mise_config.toml`. On macOS the script also runs with the built-in bash 3.2. `DOTFILES_OS=macos|debian|fedora|rhel|arch` overrides detection, which is useful with `--dry-run` to preview another system. Without a terminal (piped/CI), every question is answered skip/no.
 
-The system bars work on Linux and macOS. macOS has no per-core CPU counters without `sudo`, so there it shows total CPU, load and memory without the core bars.
+kitty's tab bar (CPU, per-core bars, load, memory) works the same on Linux and macOS. On macOS it reads the per-core counters with `host_processor_info()`, the call htop uses, which needs no `sudo`.
 
 Command-line tools and language toolchains are installed with mise wherever possible. Rust is handled by mise through rustup (toolchains in `~/.rustup`, cargo in `~/.cargo`), and flutter is downloaded from Google's release archive.
 
@@ -51,12 +52,11 @@ Each file in this repository and where it goes on the machine. `install.sh` syml
 | Repository file | Location on machine |
 |---|---|
 | `zshrc` | `$HOME/.zshrc` |
-| `zsh_sysbar.zsh` | `$HOME/.zsh_sysbar.zsh` |
 | `zellij_config.kdl` | `$HOME/.config/zellij/config.kdl` |
 | `zellij_layout_ai.kdl` | `$HOME/.config/zellij/layouts/AI.kdl` |
-| `zellij_sysstat.sh` | `$HOME/.config/zellij/sysstat.sh` |
-| (downloaded) zjstatus `v0.25.0` | `$HOME/.config/zellij/plugins/zjstatus.wasm` |
 | `ghostty_config` | `$HOME/.config/ghostty/config` |
+| `kitty.conf` | `$HOME/.config/kitty/kitty.conf` |
+| `kitty_tab_bar.py` | `$HOME/.config/kitty/tab_bar.py` |
 | `init.vim` | `$HOME/.config/nvim/init.vim` |
 | `helix_config.toml` | `$HOME/.config/helix/config.toml` |
 | `mise_config.toml` | `$HOME/.config/mise/config.toml` |
@@ -70,16 +70,35 @@ Zellij needs very little customising. The configuration is `zellij_config.kdl` i
 
 Keybindings come from Zellij's built-in `default` preset. The config goes to `$HOME/.config/zellij/config.kdl`.
 
-The **AI layout** (`zellij_layout_ai.kdl`) opens two tabs, `vanara` and `code`:
-- **Top bar:** [zjstatus](https://github.com/dj95/zjstatus) shows the mode, the tabs, `CPU % + one bar per core │ LOAD 1/5/15 │ MEM %`, and the session name, all in Catppuccin Mocha colours. `zellij_sysstat.sh` provides the stats every 2 seconds, with the same yellow > 80% / red > 90% rule as the zsh bar.
-- **Bottom bar:** Zellij's own status bar with key hints.
+The **AI layout** (`zellij_layout_ai.kdl`) opens two tabs, `vanara` and `code`, with Zellij's own bars:
+- **Top:** Zellij's tab bar. It shows Zellij 0.46's attention status, e.g. a tab whose pane needs you. Claude Code rings the terminal bell when it needs you if `~/.claude/settings.json` has `"preferredNotifChannel": "terminal_bell"`.
+- **Bottom:** Zellij's status bar with key hints.
 
-The first time zjstatus runs (and after every zjstatus update), click or focus the top bar and press `y` to grant its permissions.
+CPU, load, memory and where you are (`💻` / `☁️ <host>`) are shown in kitty's tab bar, above Zellij (see [kitty](#kitty)).
 
 ## Ghostty
 
 The configuration file of ghostty terminal is found in this repository as `ghostty_config`. It will go to `$HOME/.config/ghostty/config` location. 
 I am currently using [Jetbrains Mono font](https://github.com/JetBrains/JetBrainsMono). The install script offers to install it.
+
+## kitty
+
+[kitty](https://sw.kovidgoyal.net/kitty/) is set up as an alternative to Ghostty, with the same look: `kitty.conf` uses the same Kanagawa Dragon colours (copied from Ghostty's theme), JetBrains Mono 16 and Ghostty's 2-point padding. It goes to `$HOME/.config/kitty/kitty.conf`. Reload it with Ctrl+Shift+F5 (Linux) or Ctrl+Cmd+, (macOS).
+
+Its tab bar, at the top, doubles as a status bar. `kitty_tab_bar.py` (linked as `$HOME/.config/kitty/tab_bar.py`) draws it:
+
+```
+ 💻 1:zsh   ☁️ 2:build-box ●   💻 3:DotFileUpdates  💻  CPU   4% ▁▁▁▁▁▁▁▁▁▁▁▁ │ LOAD 1.27 1.01 1.23 │ MEM  25%
+```
+
+- **Tabs:** each tab starts with `💻` or `☁️`, for where its window runs. A tab running Zellij is named after the Zellij session, and the name follows when you switch sessions. The active tab is blue, and `●` follows a tab whose window rang the bell, e.g. Claude Code waiting for you. The bell makes no sound.
+- **💻 / ☁️ host:** `💻` when the focused window is on this computer, and a peach `☁️ <host>` when it runs `ssh <host>`. On a remote host, the CPU, cores, load and memory are the remote host's. Inside Zellij it reads the focused pane's title, which Zellij passes on as kitty's window title: Oh My Zsh sets it to the running command (`ssh build-box`) or, at a prompt, to `user@host:dir`, which names the remote host after you log in. A remote program that sets its own title (e.g. Helix over SSH) shows as `💻` until you're back at a prompt.
+- **Remote stats:** while you look at a remote host, the tab bar keeps one extra `ssh` connection to it, which runs a small `sh` loop printing the counters every 2 seconds. It closes 20 seconds after you look away. It reuses your `-p`, `-l`, `-i`, `-J`, `-F` and `-o` options, not forwards like `-L`. It never asks for a password, so it needs key or ssh-agent login, or `ControlMaster` in `~/.ssh/config` so it can reuse your open connection. Otherwise the bar shows `no stats`. It works with Linux and macOS hosts; a remote Mac shows no core bars.
+- **CPU, load, memory:** every 2 seconds, yellow above 80% and red above 90%, as in the Zellij bar. Narrow windows drop the per-core bars first, then the 5/15-minute load, then the whole status.
+
+On macOS, the left Option key acts as Alt (for Zellij's and Helix's Alt shortcuts), and the right one still types special characters. In kitty, `ssh` runs `kitten ssh` (set in `zshrc`), which copies kitty's terminfo to the remote host, as Ghostty does.
+
+kitty isn't in mise's registry, and it's a GUI app, so `install.sh` installs it with the system package manager.
 
 ## OhMyZsh
 
@@ -87,7 +106,7 @@ Zsh configuration is stored in `zshrc` file in this repository. It will go to `$
 - To have the syntax highligted in the shell, I use [zsh-syntax-highlighting](https://github.com/zsh-users/zsh-syntax-highlighting)
 - To have the auto completion or display commands based on previous executed ones, I use [zsh auto suggesions](https://github.com/zsh-users/zsh-autosuggestions)
 
-A pinned system bar (`zsh_sysbar.zsh`) shows a grey row at the top of the terminal: `💻 │ CPU 27% █▁▁▆▁▁▁▁█▃▁▁ │ LOAD 0.30 0.48 0.58 │ MEM 17%`. That's total CPU, one bar per core (▁ idle to █ busy), the 1/5/15-minute load average and memory used. It refreshes every 2 seconds while the prompt is idle, and after every command. Each value turns yellow above 80% and red above 90%; load counts against the number of cores, so on 12 cores it's yellow above 9.6. The per-core bars are hidden when the window is too narrow for the whole row (66 columns on 12 cores). It is skipped inside zellij/tmux. It goes to `$HOME/.zsh_sysbar.zsh` and is sourced at the end of `~/.zshrc`.
+CPU, load and memory are shown in kitty's tab bar (see [kitty](#kitty)), not in the shell.
 
 
 ## Helix
