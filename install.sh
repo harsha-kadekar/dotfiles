@@ -192,17 +192,60 @@ install_ghostty() {
 
 # kitty is a GUI app too, so it comes from the system, not mise.
 # https://sw.kovidgoyal.net/kitty/binary/
+# kitty_tab_bar.py's session save/restore needs kitty >= KITTY_MIN (sessions came
+# in 0.43, the session file's focus_tab in 0.44). Where the distribution's
+# package is older (e.g. Ubuntu before 26.04), use kitty's official installer.
+KITTY_MIN="0.44"
+version_ge() {  # version_ge 0.45.0 0.44 -> true (bash 3.2 / BSD friendly)
+  awk -v a="$1" -v b="$2" 'BEGIN { na = split(a, x, "."); nb = split(b, y, ".")
+    for (i = 1; i <= (na > nb ? na : nb); i++) { if (x[i] + 0 > y[i] + 0) exit 0; if (x[i] + 0 < y[i] + 0) exit 1 }
+    exit 0 }'
+}
+kitty_version() {  # installed kitty's version, e.g. 0.45.0
+  local k
+  k=$(command -v kitty 2>/dev/null || true)
+  [[ -z "$k" && -x /Applications/kitty.app/Contents/MacOS/kitty ]] && k=/Applications/kitty.app/Contents/MacOS/kitty
+  [[ -n "$k" ]] && "$k" --version 2>/dev/null | awk '{print $2}'
+}
+repo_kitty_version() {  # version the package manager would install ('' if unknown)
+  case "$OS" in
+    debian) apt-cache policy kitty 2>/dev/null | awk '/Candidate:/ {print $2}' | sed 's/^[0-9]*://; s/[-+~].*//' ;;
+    fedora) dnf info -q kitty 2>/dev/null | awk '$1 == "Version" {print $3; exit}' ;;
+    arch)   pacman -Si kitty 2>/dev/null | awk '$1 == "Version" {print $3; exit}' | sed 's/-.*//' ;;
+  esac
+}
 have_kitty() {
   have kitty || [[ -d /Applications/kitty.app || -d "$HOME/Applications/kitty.app" ]]
 }
+install_kitty_official() {  # into ~/.local/kitty.app, with links in ~/.local/bin and the app menu
+  run sh -c 'curl -fsSL https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n' || return 1
+  run mkdir -p "$HOME/.local/bin" "$HOME/.local/share/applications"
+  run ln -sf "$HOME/.local/kitty.app/bin/kitty" "$HOME/.local/kitty.app/bin/kitten" "$HOME/.local/bin/"
+  if (( DRY_RUN )); then
+    printf '  [dry-run] add kitty to the app menu (~/.local/share/applications)\n'
+  else
+    local f
+    for f in kitty.desktop kitty-open.desktop; do
+      [[ -f "$HOME/.local/kitty.app/share/applications/$f" ]] || continue
+      sed -e "s|Icon=kitty|Icon=$HOME/.local/kitty.app/share/icons/hicolor/256x256/apps/kitty.png|" \
+          -e "s|Exec=kitty|Exec=$HOME/.local/kitty.app/bin/kitty|" \
+          "$HOME/.local/kitty.app/share/applications/$f" > "$HOME/.local/share/applications/$f"
+    done
+  fi
+}
 install_kitty() {
+  local v
   case "$OS" in
-    macos)                run brew install --cask kitty ;;
-    arch|debian|fedora)   pkg_install kitty ;;
-    rhel) # not in the RHEL repositories: kitty's official installer, in ~/.local
-          run sh -c 'curl -fsSL https://sw.kovidgoyal.net/kitty/installer.sh | sh /dev/stdin launch=n' || return 1
-          run mkdir -p "$HOME/.local/bin"
-          run ln -sf "$HOME/.local/kitty.app/bin/kitty" "$HOME/.local/kitty.app/bin/kitten" "$HOME/.local/bin/" ;;
+    macos) run brew install --cask kitty ;;   # Homebrew has the latest release
+    rhel)  install_kitty_official ;;          # not in the RHEL repositories
+    arch|debian|fedora)
+      v=$(repo_kitty_version)
+      if [[ -n "$v" ]] && version_ge "$v" "$KITTY_MIN"; then
+        pkg_install kitty
+      else
+        warn "the ${OS} package of kitty is ${v:-unknown}, older than $KITTY_MIN: using kitty's official installer"
+        install_kitty_official
+      fi ;;
   esac
 }
 
@@ -414,7 +457,15 @@ setup_ghostty() {
 setup_kitty() {
   info "kitty"
   if have_kitty; then
-    ok "kitty is installed"
+    local v; v=$(kitty_version)
+    if [[ -n "$v" ]] && ! version_ge "$v" "$KITTY_MIN"; then
+      warn "kitty $v is older than $KITTY_MIN: session save/restore won't work"
+      if ask_install "kitty (latest, official installer in ~/.local/kitty.app)"; then
+        install_kitty_official || warn "kitty update failed"
+      fi
+    else
+      ok "kitty ${v:-} is installed"
+    fi
   elif ask_install "kitty"; then
     install_kitty || { warn "kitty not installed; not linking its config"; return 0; }
   else

@@ -31,7 +31,7 @@ Supported systems: **macOS, Ubuntu/Debian, Fedora, RHEL/Rocky/AlmaLinux and Arch
 | [mise](https://mise.jdx.dev) | official installer | official installer | official installer | official installer | official installer |
 | Zellij, Neovim, Helix | mise | mise | mise | mise | mise |
 | Ghostty | `brew --cask ghostty` | apt (Ubuntu 26.04+), else snap | COPR `scottames/ghostty` (community) | not packaged: [build from source](https://ghostty.org/docs/install/build) | pacman |
-| kitty | `brew --cask kitty` | apt | dnf | [official installer](https://sw.kovidgoyal.net/kitty/binary/) to `~/.local/kitty.app` | pacman |
+| kitty (0.44+) | `brew --cask kitty` | apt if it has 0.44+ (Ubuntu 26.04), else the official installer | dnf if 0.44+, else the official installer | [official installer](https://sw.kovidgoyal.net/kitty/binary/) to `~/.local/kitty.app` | pacman |
 | JetBrains Mono font | `brew --cask font-jetbrains-mono` | `fonts-jetbrains-mono` | `jetbrains-mono-fonts` | download from JetBrains to `~/.local/share/fonts` | `ttf-jetbrains-mono` |
 
 Extras it offers everywhere: Oh My Zsh with zsh-autosuggestions and zsh-syntax-highlighting, zsh as the default shell, vim-plug, and the runtimes in `mise_config.toml`. On macOS the script also runs with the built-in bash 3.2. `DOTFILES_OS=macos|debian|fedora|rhel|arch` overrides detection, which is useful with `--dry-run` to preview another system. Without a terminal (piped/CI), every question is answered skip/no.
@@ -93,7 +93,7 @@ Its tab bar, at the top, doubles as a status bar. `kitty_tab_bar.py` (linked as 
  💻 1:zsh   ☁️ 2:build-box ●   💻 3:DotFileUpdates  💻  CPU   4% ▁▁▁▁▁▁▁▁▁▁▁▁ │ LOAD 1.27 1.01 1.23 │ MEM  25%
 ```
 
-- **Look:** tabs are drawn powerline-style, as colored blocks joined by arrow-shaped ends, and so are the `💻`/`☁️` marker's ends. `POWERLINE` at the top of `kitty_tab_bar.py` picks `angled`, `slanted` or `round`. Kitty draws these glyphs itself, so they need no special font.
+- **Look:** each tab is a pill, rounded on both ends, and so is the `💻`/`☁️` marker. `POWERLINE` at the top of `kitty_tab_bar.py` picks `round` (pills), or `angled`/`slanted`, where tabs are joined with arrow-shaped or slanted ends. Kitty draws these glyphs itself, so they need no special font.
 - **Tabs:** each tab starts with `💻` or `☁️`, for where its window runs. A tab running Zellij is named after the Zellij session, and the name follows when you switch sessions. This works for Zellij on this computer (`💻`, or `☁️` while the pane you're looking at is SSH'd into a host) and for Zellij opened on a remote host over `ssh` (`☁️`). The active tab is blue, and `●` follows a tab whose window rang the bell, e.g. Claude Code waiting for you. The bell makes no sound.
 - **💻 / ☁️ host:** `💻` when the focused window is on this computer, and a peach `☁️ <host>` when it runs `ssh <host>`. On a remote host, the CPU, cores, load and memory are the remote host's. Inside Zellij it reads the focused pane's title, which Zellij passes on as kitty's window title: Oh My Zsh sets it to the running command (`ssh build-box`) or, at a prompt, to `user@host:dir`, which names the remote host after you log in. A remote program that sets its own title (e.g. Helix over SSH) shows as `💻` until you're back at a prompt.
 - **Remote stats:** while you look at a remote host, the tab bar keeps one extra `ssh` connection to it, which runs a small `sh` loop printing the counters every 2 seconds. It closes 20 seconds after you look away. It reuses your `-p`, `-l`, `-i`, `-J`, `-F` and `-o` options, not forwards like `-L`. It never asks for a password, so it needs key or ssh-agent login, or `ControlMaster` in `~/.ssh/config` so it can reuse your open connection. Otherwise the bar shows `no stats`. It works with Linux and macOS hosts; a remote Mac shows no core bars.
@@ -111,7 +111,7 @@ Only the first kitty process saves. Changes made in the last 30 seconds before q
 
 On macOS, the left Option key acts as Alt (for Zellij's and Helix's Alt shortcuts), and the right one still types special characters. In kitty, `ssh` runs `kitten ssh` (set in `zshrc`), which copies kitty's terminfo to the remote host, as Ghostty does.
 
-kitty isn't in mise's registry, and it's a GUI app, so `install.sh` installs it with the system package manager.
+kitty isn't in mise's registry, and it's a GUI app, so `install.sh` installs it with the system package manager. The session save and restore needs kitty 0.44 or newer. Where the package is older (e.g. Ubuntu 24.04 ships an older kitty), it uses kitty's official installer instead, into `~/.local/kitty.app` with a menu entry, and it offers that update when an older kitty is already installed.
 
 ## OhMyZsh
 

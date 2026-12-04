@@ -52,8 +52,9 @@ RED = 0xE46876
 SSH_BG = 0xB6927B       # dragonOrange
 BLOCKS = '▁▂▃▄▅▆▇█'
 
-# Powerline look for the tabs and the 💻 / ☁️ marker: 'angled', 'slanted' or
-# 'round'. Kitty draws these glyphs itself, so no special font is needed.
+# Powerline look for the tabs and the 💻 / ☁️ marker: 'angled' or 'slanted'
+# (tabs joined, pointing into the next) or 'round' (each tab a separate pill,
+# rounded on both ends). Kitty draws these glyphs itself, so no font needed.
 POWERLINE = 'round'
 # (separator after a tab, thin separator between two tabs of the same colour,
 #  left end of the marker)
@@ -667,19 +668,23 @@ def draw_tab(
     before: int, max_tab_length: int, index: int, is_last: bool,
     extra_data: ExtraData,
 ) -> int:
-    sep, soft_sep, _ = SEPARATORS.get(POWERLINE, SEPARATORS['angled'])
+    sep, soft_sep, left_cap = SEPARATORS.get(POWERLINE, SEPARATORS['angled'])
+    pills = POWERLINE == 'round'            # each tab a separate pill, round on both ends
     active = tab.is_active
     bg = ACTIVE_BG if active else TAB_BG
     nxt = getattr(extra_data, 'next_tab', None)
-    next_bg = (ACTIVE_BG if nxt.is_active else TAB_BG) if nxt else BAR_BG
+    next_bg = (ACTIVE_BG if nxt.is_active else TAB_BG) if nxt and not pills else BAR_BG
+    if pills:
+        screen.cursor.fg, screen.cursor.bg, screen.cursor.bold = as_rgb(bg), as_rgb(BAR_BG), False
+        screen.draw(left_cap)
     screen.cursor.fg = as_rgb(ACTIVE_FG if active else TAB_FG)
     screen.cursor.bg = as_rgb(bg)
     screen.cursor.bold = active
-    if screen.cursor.x == 0:
+    if pills or screen.cursor.x == 0:
         screen.draw(' ')
     icon, name = tab_label(tab)
     title = f'{icon} {index}:{name}'
-    limit = max(4, max_tab_length - 3)
+    limit = max(4, max_tab_length - (5 if pills else 3))
     if wcswidth(title) > limit:
         while title and wcswidth(title) > limit - 1:
             title = title[:-1]
@@ -698,6 +703,9 @@ def draw_tab(
         screen.draw(sep)
     end = screen.cursor.x
     screen.cursor.fg, screen.cursor.bg = 0, as_rgb(BAR_BG)
+    if pills and not is_last:                # a gap between pills
+        screen.draw(' ')
+        end = screen.cursor.x
     if is_last:
         _draw_status(screen)
     return end
