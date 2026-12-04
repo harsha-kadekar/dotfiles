@@ -422,6 +422,17 @@ setup_kitty() {
   fi
   link kitty.conf       "$HOME/.config/kitty/kitty.conf"
   link kitty_tab_bar.py "$HOME/.config/kitty/tab_bar.py"
+  # kitty.conf restores this session at start-up and tab_bar.py keeps it saved;
+  # kitty shows an error if the file is missing, so start with one plain window.
+  local session="$HOME/.config/kitty/last-session.kitty-session"
+  if [[ ! -e "$session" ]]; then
+    if (( DRY_RUN )); then
+      printf '  [dry-run] create %s\n' "$session"
+    else
+      printf '# kitty session, saved automatically by tab_bar.py\nlaunch\n' > "$session"
+      ok "created $session"
+    fi
+  fi
 }
 
 setup_zellij() {

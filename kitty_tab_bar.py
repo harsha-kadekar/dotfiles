@@ -23,6 +23,7 @@
 # Goes to $HOME/.config/kitty/tab_bar.py (install.sh links it); kitty.conf
 # selects it with `tab_bar_style custom`.
 
+import json
 import os
 import re
 import shlex
@@ -50,6 +51,17 @@ YELLOW = 0xC4B28A
 RED = 0xE46876
 SSH_BG = 0xB6927B       # dragonOrange
 BLOCKS = '▁▂▃▄▅▆▇█'
+
+# Powerline look for the tabs and the 💻 / ☁️ marker: 'angled', 'slanted' or
+# 'round'. Kitty draws these glyphs itself, so no special font is needed.
+POWERLINE = 'round'
+# (separator after a tab, thin separator between two tabs of the same colour,
+#  left end of the marker)
+SEPARATORS = {
+    'angled':  ('\ue0b0', '\ue0b1', '\ue0b2'),
+    'slanted': ('\ue0bc', '╱', '\ue0ba'),
+    'round':   ('\ue0b4', '\ue0b5', '\ue0b6'),
+}
 
 IS_LINUX = os.path.exists('/proc/stat')
 NCPU = os.cpu_count() or 1
@@ -322,6 +334,97 @@ def _reap() -> None:
             del _remotes[key]
 
 
+# ---- Session auto-save -----------------------------------------------------------
+# Every SAVE_EVERY seconds kitty's OS windows, tabs, splits and working
+# directories are saved to SESSION_FILE, which kitty.conf loads at start-up
+# (`startup_session`). Each window also restarts what was running in it, but
+# only programs that are safe to start again: Zellij reattaches to the
+# session it was showing (resurrecting it after a reboot), Claude Code
+# continues its last conversation, editors, pagers and ssh start again. Any
+# other command gets just the shell, so a half-finished `rm` is never re-run.
+# Only the first kitty process saves, so a second instance can't overwrite it.
+
+from kitty.constants import config_dir, unserialize_launch_flag
+
+SESSION_FILE = os.path.join(config_dir, 'last-session.kitty-session')
+SAVE_EVERY = 30.0
+RESTARTABLE = {'ssh', 'hx', 'helix', 'nvim', 'vim', 'vi', 'nano', 'less', 'man',
+               'htop', 'btop', 'top'}
+SESSION_HEADER = ('# Saved automatically by kitty_tab_bar.py (tab_bar.py) every '
+                  f'{int(SAVE_EVERY)} s; loaded by startup_session in kitty.conf.\n')
+
+# the first save waits SAVE_EVERY, so restored windows have set their titles
+_save = {'at': time.monotonic(), 'text': '', 'lock': None}
+
+
+def _is_saver() -> bool:
+    """True in the one kitty process that saves (holds an exclusive lock)."""
+    if _save['lock'] is None:
+        try:
+            import fcntl
+            f = open(SESSION_FILE + '.lock', 'w')
+            fcntl.flock(f, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            _save['lock'] = f          # keep it open: the lock lasts while kitty runs
+        except Exception:
+            _save['lock'] = False
+    return bool(_save['lock'])
+
+
+def restart_command(window: object, cmd: object) -> list:
+    """What a restored window should run in its shell, or [] for nothing."""
+    argv = shlex.split(cmd) if isinstance(cmd, str) else list(cmd or ())
+    if not argv:
+        return []
+    name = os.path.basename(argv[0])
+    if name == 'zellij':
+        # Zellij's window title is `<session> | <pane title>`
+        session = (getattr(window, 'title', '') or '').partition(' | ')[0].strip()
+        return ['zellij', 'attach', '--create', session] if session else argv
+    if name == 'claude':
+        return ['claude', '--continue']
+    if name in RESTARTABLE or (name == 'kitten' and argv[1:2] == ['ssh']):
+        return argv
+    return []
+
+
+def _fix_launch(line: str, windows: dict) -> str:
+    args = shlex.split(line)
+    for i, a in enumerate(args):
+        if a.startswith(unserialize_launch_flag):
+            data = json.loads(a[len(unserialize_launch_flag):])
+            cmd = restart_command(windows.get(data.get('id')), data.pop('cmd_at_shell_startup', None))
+            if cmd:
+                data['cmd_at_shell_startup'] = cmd
+            args[i] = unserialize_launch_flag + json.dumps(data)
+    return shlex.join(args)
+
+
+def save_session() -> None:
+    from kitty.config import atomic_save
+    from kitty.session import parse_save_as_options_spec_args
+    boss = get_boss()
+    windows = {w.id: w for w in boss.all_windows}
+    if not windows or not _is_saver():
+        return                      # never replace a session with an empty one
+    opts = parse_save_as_options_spec_args(['--use-foreground-process', '--save-only'])[0]
+    lines = [_fix_launch(x, windows) if x.startswith('launch ') else x
+             for x in boss.serialize_state_as_session(SESSION_FILE, opts)]
+    text = SESSION_HEADER + '\n'.join(lines).strip('\n') + '\n'
+    if text != _save['text']:
+        atomic_save(text.encode(), SESSION_FILE)
+        _save['text'] = text
+
+
+def _maybe_save() -> None:
+    now = time.monotonic()
+    if now - _save['at'] >= SAVE_EVERY:
+        _save['at'] = now
+        try:
+            save_session()
+        except Exception:
+            pass
+
+
 # ---- Refresh -------------------------------------------------------------------
 
 def _tick(timer_id: object = None) -> None:
@@ -331,6 +434,7 @@ def _tick(timer_id: object = None) -> None:
         except Exception:
             pass
     _reap()
+    _maybe_save()
     for tm in get_boss().all_tab_managers:
         tm.mark_tab_bar_dirty()
 
@@ -344,6 +448,8 @@ add_timer(_tick, INTERVAL, True)
 
 # ---- What runs in the focused window -----------------------------------------
 
+# Zellij's window title: `<session> | <focused pane title>` (session names have no spaces)
+ZELLIJ_TITLE = re.compile(r'^([^\s|]+) \| ')
 LOCAL_HOST = socket.gethostname().split('.')[0].lower()
 PROMPT_TITLE = re.compile(r'^[^@\s]+@([^:\s]+):')   # Oh My Zsh prompt: user@host:dir
 
@@ -468,7 +574,9 @@ def window_target(w: object) -> tuple:
             continue
         host = ssh_host(args)
         if host:
-            return host, args, ''
+            # Zellij running on the remote host sets the same kind of title
+            m = ZELLIJ_TITLE.match(getattr(w, 'title', '') or '')
+            return host, args, (m.group(1) if m else '')
     return '', [], ''
 
 
@@ -505,15 +613,18 @@ def status_segments(level: int = 0) -> list:
     level 0: everything; 1: no per-core bars; 2: also only the 1-minute load."""
     host, args = focused_target()
     segs = []
+    sep_right, _, sep_left = SEPARATORS.get(POWERLINE, SEPARATORS['angled'])
     if host:
-        segs.append((f' ☁️ {host[:20]} ', ACTIVE_FG, SSH_BG, True))
+        segs += [(sep_left, SSH_BG, BAR_BG, False), (f' ☁️ {host[:20]} ', ACTIVE_FG, SSH_BG, True),
+                 (sep_right, SSH_BG, BAR_BG, False)]
         r = remote_for(args)
         st = r.stats
         if not st:
             note = ' no stats ' if r.failed else ' … '
             return segs + [(note, LABEL, BAR_BG, False)]
     else:
-        segs.append((' 💻 ', TEXT, TAB_BG, False))
+        segs += [(sep_left, TAB_BG, BAR_BG, False), (' 💻 ', TEXT, TAB_BG, False),
+                 (sep_right, TAB_BG, BAR_BG, False)]
         st = stats
     sep = (' │ ', SEP, BAR_BG, False)
     cpu = st['cpu']
@@ -556,24 +667,37 @@ def draw_tab(
     before: int, max_tab_length: int, index: int, is_last: bool,
     extra_data: ExtraData,
 ) -> int:
+    sep, soft_sep, _ = SEPARATORS.get(POWERLINE, SEPARATORS['angled'])
     active = tab.is_active
+    bg = ACTIVE_BG if active else TAB_BG
+    nxt = getattr(extra_data, 'next_tab', None)
+    next_bg = (ACTIVE_BG if nxt.is_active else TAB_BG) if nxt else BAR_BG
     screen.cursor.fg = as_rgb(ACTIVE_FG if active else TAB_FG)
-    screen.cursor.bg = as_rgb(ACTIVE_BG if active else TAB_BG)
+    screen.cursor.bg = as_rgb(bg)
     screen.cursor.bold = active
+    if screen.cursor.x == 0:
+        screen.draw(' ')
     icon, name = tab_label(tab)
-    title = f' {icon} {index}:{name} '
-    limit = max(4, max_tab_length - 1)
+    title = f'{icon} {index}:{name}'
+    limit = max(4, max_tab_length - 3)
     if wcswidth(title) > limit:
-        while title and wcswidth(title) > limit - 2:
+        while title and wcswidth(title) > limit - 1:
             title = title[:-1]
-        title += '… '
+        title += '…'
     screen.draw(title)
     if tab.needs_attention and not active:   # bell rang in this tab
         screen.cursor.fg, screen.cursor.bold = as_rgb(BELL), True
-        screen.draw('● ')
-    end = screen.cursor.x
-    screen.cursor.fg, screen.cursor.bg, screen.cursor.bold = 0, as_rgb(BAR_BG), False
+        screen.draw(' ●')
     screen.draw(' ')
+    screen.cursor.bold = False
+    if next_bg == bg:                        # two inactive tabs: a thin line
+        screen.cursor.fg = as_rgb(BAR_BG)
+        screen.draw(soft_sep)
+    else:                                    # the tab's colour points into the next
+        screen.cursor.fg, screen.cursor.bg = as_rgb(bg), as_rgb(next_bg)
+        screen.draw(sep)
+    end = screen.cursor.x
+    screen.cursor.fg, screen.cursor.bg = 0, as_rgb(BAR_BG)
     if is_last:
         _draw_status(screen)
     return end

@@ -107,6 +107,27 @@ alias dry-run-blog="bundle exec jekyll serve"
 # In kitty, `kitten ssh` copies kitty's terminfo to the remote host (like
 # Ghostty's ssh-terminfo), so the remote shell understands TERM=xterm-kitty.
 [[ $TERM == xterm-kitty ]] && (( $+commands[kitten] )) && alias ssh='kitten ssh'
+
+# Inside Zellij, a Claude Code conversation is named after the Zellij session
+# (`claude --name <session>`: shown in Claude's prompt box and in the /resume
+# picker). Also when you resume or continue one (-r/--resume, -c/--continue):
+# it's renamed after the Zellij session you're in now. Not when you give your
+# own --name, use -p/--print, or run a subcommand (claude mcp, claude update, ...).
+claude() {
+  if [[ -n $ZELLIJ_SESSION_NAME ]]; then
+    local arg name=1
+    case ${1:-} in
+      agents|attach|auth|auto-mode|doctor|gateway|import|install|logs|mcp|plugin|plugins|purge|respawn|rm|setup-token|stop|kill|ultrareview|update|upgrade) name=0 ;;
+    esac
+    for arg in "$@"; do
+      case $arg in
+        -n|--name|--name=*|-p|--print|--cloud|--cloud=*|-h|--help|-v|--version) name=0 ;;
+      esac
+    done
+    (( name )) && set -- --name "$ZELLIJ_SESSION_NAME" "$@"
+  fi
+  command claude "$@"
+}
 # Machine-specific settings (not in the dotfiles repo). install.sh writes the
 # WORKSPACE folder here; put anything else that differs per machine in it too.
 [[ -f ~/.zshrc.local ]] && source ~/.zshrc.local
