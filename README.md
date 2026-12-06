@@ -33,6 +33,7 @@ Supported systems: **macOS, Ubuntu/Debian, Fedora, RHEL/Rocky/AlmaLinux and Arch
 | Ghostty | `brew --cask ghostty` | apt (Ubuntu 26.04+), else snap | COPR `scottames/ghostty` (community) | not packaged: [build from source](https://ghostty.org/docs/install/build) | pacman |
 | kitty (0.44+) | `brew --cask kitty` | apt if it has 0.44+ (Ubuntu 26.04), else the official installer | dnf if 0.44+, else the official installer | [official installer](https://sw.kovidgoyal.net/kitty/binary/) to `~/.local/kitty.app` | pacman |
 | JetBrains Mono font | `brew --cask font-jetbrains-mono` | `fonts-jetbrains-mono` | `jetbrains-mono-fonts` | download from JetBrains to `~/.local/share/fonts` | `ttf-jetbrains-mono` |
+| Noto Sans Kannada UI font (kitty) | `brew --cask font-noto-sans-kannada-ui` | `fonts-noto-ui-core` | `google-noto-sans-kannada-ui-fonts` (else download) | download from Google's Noto repository to `~/.local/share/fonts` | `noto-fonts` |
 
 Extras it offers everywhere: Oh My Zsh with zsh-autosuggestions and zsh-syntax-highlighting, zsh as the default shell, vim-plug, and the runtimes in `mise_config.toml`. On macOS the script also runs with the built-in bash 3.2. `DOTFILES_OS=macos|debian|fedora|rhel|arch` overrides detection, which is useful with `--dry-run` to preview another system. Without a terminal (piped/CI), every question is answered skip/no.
 
@@ -85,7 +86,7 @@ I am currently using [Jetbrains Mono font](https://github.com/JetBrains/JetBrain
 
 ## kitty
 
-[kitty](https://sw.kovidgoyal.net/kitty/) is set up as an alternative to Ghostty, with the same look: `kitty.conf` uses the same Kanagawa Dragon colours (copied from Ghostty's theme), JetBrains Mono 16 and Ghostty's 2-point padding. It goes to `$HOME/.config/kitty/kitty.conf`. Reload it with Ctrl+Shift+F5 (Linux) or Ctrl+Cmd+, (macOS).
+[kitty](https://sw.kovidgoyal.net/kitty/) is set up as an alternative to Ghostty, with the same look: `kitty.conf` uses the same Kanagawa Dragon colours (copied from Ghostty's theme), JetBrains Mono 16 and Ghostty's 2-point padding. Kannada letters (which JetBrains Mono lacks) are drawn with Noto Sans Kannada UI (`symbol_map U+0C80-U+0CFF`); the install script offers to install that font. It goes to `$HOME/.config/kitty/kitty.conf`. Reload it with Ctrl+Shift+F5 (Linux) or Ctrl+Cmd+, (macOS).
 
 Its tab bar, at the top, doubles as a status bar. `kitty_tab_bar.py` (linked as `$HOME/.config/kitty/tab_bar.py`) draws it:
 

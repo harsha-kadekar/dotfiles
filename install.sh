@@ -280,6 +280,35 @@ install_font_download() {
   if have fc-cache; then run fc-cache -f "$dest"; fi
 }
 
+# Noto Sans Kannada UI (kitty.conf's symbol_map for the Kannada block)
+have_kannada_font() {
+  if [[ "$OS" == macos ]]; then
+    ls "$HOME/Library/Fonts"/NotoSansKannadaUI* /Library/Fonts/NotoSansKannadaUI* >/dev/null 2>&1
+  else
+    [[ "$(fc-list : family 2>/dev/null)" == *"Noto Sans Kannada UI"* ]] \
+      || [[ -n "$(find /usr/share/fonts "$HOME/.local/share/fonts" -iname 'NotoSansKannadaUI*' -print 2>/dev/null | head -1)" ]]
+  fi
+}
+install_kannada_font() {
+  case "$OS" in
+    macos)  run brew install --cask font-noto-sans-kannada-ui ;;
+    debian) pkg_install fonts-noto-ui-core ;;
+    arch)   pkg_install noto-fonts ;;
+    fedora) pkg_install google-noto-sans-kannada-ui-fonts || install_kannada_font_download ;;
+    rhel)   install_kannada_font_download ;;
+  esac
+}
+# Direct download of Regular and Bold from Google's Noto repository
+install_kannada_font_download() {
+  local base="https://github.com/notofonts/notofonts.github.io/raw/main/fonts/NotoSansKannada/hinted/ttf"
+  local dest="$HOME/.local/share/fonts/NotoSansKannadaUI" f
+  run mkdir -p "$dest"
+  for f in NotoSansKannadaUI-Regular.ttf NotoSansKannadaUI-Bold.ttf; do
+    run curl -fsSLo "$dest/$f" "$base/$f" || { fail "font download failed ($base/$f)"; return 1; }
+  done
+  if have fc-cache; then run fc-cache -f "$dest"; fi
+}
+
 # Default shell: chsh where available (Fedora minimal installs lack it)
 set_default_shell() {
   local zsh_path; zsh_path="$(command -v zsh)"
@@ -470,6 +499,14 @@ setup_kitty() {
     install_kitty || { warn "kitty not installed; not linking its config"; return 0; }
   else
     warn "skipped kitty"; return 0
+  fi
+  # kitty.conf maps Kannada letters to Noto Sans Kannada UI.
+  if have_kannada_font; then
+    ok "Noto Sans Kannada UI font is installed"
+  elif ask_install "Noto Sans Kannada UI font (Kannada text in kitty)"; then
+    install_kannada_font || warn "Kannada font not installed (kitty falls back to any font that has Kannada)"
+  else
+    warn "skipped Noto Sans Kannada UI font"
   fi
   link kitty.conf       "$HOME/.config/kitty/kitty.conf"
   link kitty_tab_bar.py "$HOME/.config/kitty/tab_bar.py"
