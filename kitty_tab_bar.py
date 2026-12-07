@@ -633,7 +633,8 @@ def _color(pct: int) -> tuple:
 def status_segments(level: int = 0) -> list:
     """[(text, fg, bg, bold), ...] for the right side: this computer's stats, or
     the remote host's when the focused window (or Zellij pane) is logged in to one.
-    level 0: everything; 1: no per-core bars; 2: also only the 1-minute load."""
+    level 0: everything; 1: only the 1-minute load; 2: no load; 3: also no
+    per-core bars; 4: also no CPU/MEM labels."""
     host, args = focused_target()
     segs = []
     sep_right, _, sep_left = SEPARATORS.get(POWERLINE, SEPARATORS['angled'])
@@ -652,18 +653,20 @@ def status_segments(level: int = 0) -> list:
     sep = (' │ ', SEP, BAR_BG, False)
     cpu = st['cpu']
     fg, bold = _color(cpu)
-    segs += [(' CPU ', LABEL, BAR_BG, False), (f'{cpu:3d}%', fg, BAR_BG, bold)]
-    if level == 0 and st['cores']:
+    label = (lambda text: [(text, LABEL, BAR_BG, False)]) if level < 4 else (lambda text: [])
+    segs += label(' CPU ') + [(f'{cpu:3d}%' if level < 4 else f' {cpu}%', fg, BAR_BG, bold)]
+    if level < 3 and st['cores']:
         segs.append((' ', TEXT, BAR_BG, False))
         for c in st['cores']:
             fg, bold = _color(c)
             segs.append((BLOCKS[min(7, c * 8 // 101)], fg, BAR_BG, False))
     l1, l5, l15 = st['load']
     fg, bold = _color(int(l1 * 100 / st['ncpu']))
-    load = f'{l1:.2f}' if level >= 2 else f'{l1:.2f} {l5:.2f} {l15:.2f}'
-    segs += [sep, ('LOAD ', LABEL, BAR_BG, False), (load, fg, BAR_BG, bold)]
+    load = f'{l1:.2f}' if level >= 1 else f'{l1:.2f} {l5:.2f} {l15:.2f}'
+    if level < 2:
+        segs += [sep] + label('LOAD ') + [(load, fg, BAR_BG, bold)]
     fg, bold = _color(st['mem'])
-    segs += [sep, ('MEM ', LABEL, BAR_BG, False), (f'{st["mem"]:3d}% ', fg, BAR_BG, bold)]
+    segs += [sep] + label('MEM ') + [(f'{st["mem"]:3d}% ' if level < 4 else f'{st["mem"]}% ', fg, BAR_BG, bold)]
     return segs
 
 
@@ -671,9 +674,9 @@ def _width(segs: list) -> int:
     return sum(wcswidth(t) for t, *_ in segs)
 
 
-def _draw_status(screen: Screen) -> None:
+def _draw_status(screen: Screen, level: int = 0) -> None:
     room = screen.columns - screen.cursor.x - 1  # keep a gap after the tabs
-    for level in (0, 1, 2):
+    for level in range(level, 5):
         segs = status_segments(level)
         if not segs or _width(segs) <= room:
             break
@@ -685,6 +688,67 @@ def _draw_status(screen: Screen) -> None:
         screen.draw(text)
 
 
+# ---- Fitting the tabs and the status ----------------------------------------
+# kitty calls draw_tab twice per redraw: first for every tab with no width limit
+# (for_layout, to measure), then for real. The first pass records how wide each
+# tab wants to be; at its last tab, _layout() shares out what the status leaves.
+
+MIN_TAB = 12   # a tab narrower than this ("( 💻 1:ab… )") costs the status its detail
+_fit = {'want': {}, 'parts': {}, 'width': {}, 'level': 0, 'bare': False}
+
+
+def _layout(columns: int) -> None:
+    """Choose the status detail and each tab's width. The status always stays;
+    the tabs shrink to make room for it, down to "💻 3", or to "3" on every tab
+    when even that doesn't fit. The status drops the 5- and 15-minute load,
+    then the whole load, when tabs would get narrower than MIN_TAB; it keeps
+    the per-core bars until even "3" tabs don't fit, then drops them, then
+    its labels."""
+    want, parts = _fit['want'], _fit['parts']
+
+    def drawn(i: int, w: int, bare: bool) -> int:
+        icon, name, x = parts[i]
+        return x + wcswidth(_title(icon, name, i, w - x, bare))
+
+    for level in (0, 1, 2, 3, 4):
+        total = columns - _width(status_segments(level)) - 1
+        for bare in (False, True):           # bare: no icon, just the number
+            width = {i: drawn(i, 0, bare) for i in parts}
+            if sum(width.values()) <= total:
+                break
+        left = total - sum(width.values())
+        grown = True
+        while grown:                         # the narrowest tab grows one step at a time
+            grown = False
+            for i in sorted(width, key=lambda i: (width[i], i)):
+                step = next((d for d in range(width[i] + 1, min(want[i], width[i] + left) + 1)
+                             if drawn(i, d, bare) > width[i]), 0)
+                if step:
+                    left -= step - width[i]
+                    width[i] = step
+                    grown = True
+                    break
+        if sum(width.values()) <= total and (
+                level >= 2 or not bare and all(width[i] >= min(want[i], MIN_TAB) for i in want)):
+            break
+    _fit.update(width=width, level=level, bare=bare)
+
+
+def _title(icon: str, name: str, index: int, limit: int, bare: bool = False) -> str:
+    """The tab title in at most limit cells. The name is cut first, then goes;
+    bare (too many tabs for every one to show its icon): no icon. The tab
+    number always stays."""
+    head = f'{index}:' if bare else f'{icon} {index}:'
+    title = head + name
+    if wcswidth(title) <= limit:
+        return title
+    if name and limit >= wcswidth(head) + 2:
+        while wcswidth(title) > limit - 1:
+            title = title[:-1]
+        return title + '…'
+    return head[:-1]
+
+
 def draw_tab(
     draw_data: DrawData, screen: Screen, tab: TabBarData,
     before: int, max_tab_length: int, index: int, is_last: bool,
@@ -692,10 +756,14 @@ def draw_tab(
 ) -> int:
     sep, soft_sep, left_cap = SEPARATORS.get(POWERLINE, SEPARATORS['angled'])
     pills = POWERLINE == 'round'            # each tab a separate pill, round on both ends
+    measuring = getattr(extra_data, 'for_layout', False)
+    if measuring and index == 1:
+        _fit.update(want={}, parts={})
     active = tab.is_active
     bg = ACTIVE_BG if active else TAB_BG
     nxt = getattr(extra_data, 'next_tab', None)
     next_bg = (ACTIVE_BG if nxt.is_active else TAB_BG) if nxt and not pills else BAR_BG
+    start = screen.cursor.x
     if pills:
         screen.cursor.fg, screen.cursor.bg, screen.cursor.bold = as_rgb(bg), as_rgb(BAR_BG), False
         screen.draw(left_cap)
@@ -705,14 +773,19 @@ def draw_tab(
     if pills or screen.cursor.x == 0:
         screen.draw(' ')
     icon, name = tab_label(tab)
-    title = f'{icon} {index}:{name}'
-    limit = max(4, max_tab_length - (5 if pills else 3))
-    if wcswidth(title) > limit:
-        while title and wcswidth(title) > limit - 1:
-            title = title[:-1]
-        title += '…'
+    bell = tab.needs_attention and not active
+    # Cells around the title: caps, spaces, the bell and the gap to the next tab.
+    extra = (screen.cursor.x - start) + (2 if bell else 0) + 2 + (1 if pills and not is_last else 0)
+    if measuring:
+        title = f'{icon} {index}:{name}'
+        _fit['want'][index] = extra + wcswidth(title)
+        _fit['parts'][index] = (icon, name, extra)
+    elif index in _fit['width']:
+        title = _title(icon, name, index, _fit['width'][index] - extra, _fit['bare'])
+    else:                                    # kitty older than 0.44: no measuring pass
+        title = _title(icon, name, index, max(1, max_tab_length - extra))
     screen.draw(title)
-    if tab.needs_attention and not active:   # bell rang in this tab
+    if bell:                                 # bell rang in this tab
         screen.cursor.fg, screen.cursor.bold = as_rgb(BELL), True
         screen.draw(' ●')
     screen.draw(' ')
@@ -729,5 +802,8 @@ def draw_tab(
         screen.draw(' ')
         end = screen.cursor.x
     if is_last:
-        _draw_status(screen)
+        if measuring:
+            _layout(screen.columns)
+        else:
+            _draw_status(screen, _fit['level'])
     return end
