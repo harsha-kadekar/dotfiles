@@ -58,6 +58,7 @@ Each file in this repository and where it goes on the machine. `install.sh` syml
 | `ghostty_config` | `$HOME/.config/ghostty/config` |
 | `kitty.conf` | `$HOME/.config/kitty/kitty.conf` |
 | `kitty_tab_bar.py` | `$HOME/.config/kitty/tab_bar.py` |
+| `kn-cat` | `$HOME/.local/bin/kn-cat` |
 | `init.vim` | `$HOME/.config/nvim/init.vim` |
 | `helix_config.toml` | `$HOME/.config/helix/config.toml` |
 | `mise_config.toml` | `$HOME/.config/mise/config.toml` |
@@ -86,7 +87,7 @@ I am currently using [Jetbrains Mono font](https://github.com/JetBrains/JetBrain
 
 ## kitty
 
-[kitty](https://sw.kovidgoyal.net/kitty/) is set up as an alternative to Ghostty, with the same look: `kitty.conf` uses the same Kanagawa Dragon colours (copied from Ghostty's theme), JetBrains Mono 16 and Ghostty's 2-point padding. Kannada letters (which JetBrains Mono lacks) are drawn with Noto Sans Kannada UI (`symbol_map U+0C80-U+0CFF`); the install script offers to install that font. It goes to `$HOME/.config/kitty/kitty.conf`. Reload it with Ctrl+Shift+F5 (Linux) or Ctrl+Cmd+, (macOS).
+[kitty](https://sw.kovidgoyal.net/kitty/) is set up as an alternative to Ghostty, with the same look: `kitty.conf` uses the same Kanagawa Dragon colours (copied from Ghostty's theme), JetBrains Mono 16 and Ghostty's 2-point padding. Kannada letters (which JetBrains Mono lacks) are drawn with Noto Sans Kannada UI (`symbol_map U+0C80-U+0CFF`); the install script offers to install that font. A terminal still gives each Kannada syllable one narrow cell, so the letters come out squeezed. `kn-cat FILE` (linked to `~/.local/bin`) prints a file with each word sized to its real width (kitty's text-sizing escape). Use it in kitty itself, not in Zellij, which drops the escape. `kn-cat --calibrate FILE` shows other widths to compare. It goes to `$HOME/.config/kitty/kitty.conf`. Reload it with Ctrl+Shift+F5 (Linux) or Ctrl+Cmd+, (macOS).
 
 Its tab bar, at the top, doubles as a status bar. `kitty_tab_bar.py` (linked as `$HOME/.config/kitty/tab_bar.py`) draws it:
 

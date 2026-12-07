@@ -510,6 +510,8 @@ setup_kitty() {
   fi
   link kitty.conf       "$HOME/.config/kitty/kitty.conf"
   link kitty_tab_bar.py "$HOME/.config/kitty/tab_bar.py"
+  # cat for Kannada text, sized to fit kitty's cells (see kn-cat)
+  link kn-cat           "$HOME/.local/bin/kn-cat"
   # kitty.conf restores this session at start-up and tab_bar.py keeps it saved;
   # kitty shows an error if the file is missing, so start with one plain window.
   local session="$HOME/.config/kitty/last-session.kitty-session"

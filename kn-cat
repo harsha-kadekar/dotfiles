@@ -1,0 +1,99 @@
+#!/usr/bin/env python3
+"""cat for Kannada text in kitty.
+
+kitty gives a Kannada syllable one cell, the width of one Latin letter, though
+in the font it is 1.5-3 times as wide, so it gets squeezed. This prints each
+word (in pieces of at most 7 cells) with kitty's text-sizing escape (OSC 66,
+kitty 0.40+), asking for as many cells as it needs in Noto Sans Kannada UI
+(kitty.conf's symbol_map). Only in kitty itself: Zellij and tmux drop the
+escape.
+
+Usage: kn-cat [-s SCALE] [FILE...]   (no FILE: read standard input)
+       kn-cat --calibrate [FILE]      the first line at scales 1.0 down to 0.5
+
+SCALE (default 1.0, or $KN_CAT_SCALE) multiplies the measured widths: lower
+it if words have space after them, raise it if they look squeezed.
+"""
+import math, os, re, sys
+
+# Advance widths in em of Noto Sans Kannada UI Regular (from its hmtx table).
+ADVANCE = {0xC80: 0.56, 0xC82: 0.55, 0xC83: 0.3, 0xC84: 1.04, 0xC85: 0.86, 0xC86: 0.84, 0xC87: 0.71, 0xC88: 1.01, 0xC89: 1.22, 0xC8A: 1.6, 0xC8B: 1.19, 0xC8C: 0.71, 0xC8E: 0.79, 0xC8F: 0.79, 0xC90: 0.81, 0xC92: 0.78, 0xC93: 0.78, 0xC94: 0.78, 0xC95: 0.57, 0xC96: 0.85, 0xC97: 0.65, 0xC98: 1.0, 0xC99: 0.78, 0xC9A: 0.8, 0xC9B: 0.84, 0xC9C: 0.78, 0xC9D: 1.38, 0xC9E: 0.97, 0xC9F: 0.81, 0xCA0: 0.65, 0xCA1: 0.77, 0xCA2: 0.77, 0xCA3: 0.86, 0xCA4: 0.62, 0xCA5: 0.77, 0xCA6: 0.77, 0xCA7: 0.77, 0xCA8: 0.71, 0xCAA: 0.79, 0xCAB: 0.79, 0xCAC: 0.8, 0xCAD: 0.81, 0xCAE: 1.16, 0xCAF: 1.34, 0xCB0: 0.65, 0xCB1: 0.89, 0xCB2: 0.76, 0xCB3: 0.71, 0xCB5: 0.79, 0xCB6: 0.63, 0xCB7: 0.8, 0xCB8: 0.71, 0xCB9: 0.8, 0xCBD: 0.45, 0xCBE: 0.45, 0xCBF: 0.33, 0xCC0: 0.73, 0xCC1: 0.36, 0xCC2: 0.75, 0xCC3: 0.12, 0xCC4: 0.5, 0xCC7: 0.41, 0xCC8: 0.18, 0xCCA: 0.75, 0xCCB: 1.15, 0xCCC: 0.43, 0xCCD: 0.31, 0xCD5: 0.41, 0xCD6: 0.18, 0xCDE: 0.87, 0xCE0: 1.57, 0xCE1: 0.71, 0xCE2: 0.1, 0xCE3: 0.1, 0xCE6: 0.69, 0xCE7: 0.69, 0xCE8: 0.69, 0xCE9: 0.69, 0xCEA: 0.69, 0xCEB: 0.69, 0xCEC: 0.69, 0xCED: 0.69, 0xCEE: 0.69, 0xCEF: 0.69, 0xCF1: 0.53, 0xCF2: 0.75}
+CELL = 0.6        # JetBrains Mono: every glyph is 0.6 em wide
+SUBJOINED = 0.3   # a consonant after a virama sits below and sticks out a little
+FUSED = {0x0CBF, 0x0CC6}   # i and e signs merge into the letter: no extra width
+SCALE = float(os.environ.get('KN_CAT_SCALE') or 1.0)
+SQUEEZE = 0.15    # take up to this much of a cell less than measured
+
+LETTER = 'ಅ-ಹೞೠೡೱೲ'
+SIGN = 'ಀ-಄಼ಾ-ೌೕೖೢೣೳ'
+SYLLABLE = re.compile(f'[{LETTER}](?:್‍?[{LETTER}]|[{SIGN}])*್?|[೦-೯]')
+
+
+MAX_CELLS = 7     # the most cells one OSC 66 block can have
+WORD = re.compile(f'(?:{SYLLABLE.pattern})+')
+
+
+def width(syl: str) -> float:
+    """Width of one syllable in em."""
+    em, after_virama = 0.0, False
+    for i, ch in enumerate(syl):
+        cp = ord(ch)
+        if after_virama and cp != 0x200D:
+            em += SUBJOINED
+            after_virama = False
+        elif cp == 0x0CCD and i + 1 < len(syl):
+            after_virama = True
+        elif cp not in FUSED:
+            em += ADVANCE.get(cp, 0)
+    return em
+
+
+def cells(em: float) -> int:
+    return max(1, math.ceil(round(em * SCALE / CELL - SQUEEZE, 3)))
+
+
+def block(text: str, em: float) -> str:
+    return f'\x1b]66;w={cells(em)};{text}\x1b\\'
+
+
+def sized(m: 're.Match[str]') -> str:
+    """A run of Kannada syllables, in as few blocks as fit: rounding up to
+    whole cells once per block leaves less space than once per syllable."""
+    out, text, em = [], '', 0.0
+    for syl in SYLLABLE.findall(m.group()):
+        w = width(syl)
+        if text and cells(em + w) > MAX_CELLS:
+            out.append(block(text, em))
+            text, em = '', 0.0
+        text, em = text + syl, em + w
+    out.append(block(text, em))
+    return ''.join(out)
+
+
+def main(args: list) -> None:
+    global SCALE
+    if args[:1] == ['--calibrate']:
+        f = open(args[1], encoding='utf-8') if args[1:] else sys.stdin
+        with f:
+            line = next((l for l in f if WORD.search(l)), '')
+        for scale in (1.0, 0.9, 0.85, 0.8, 0.75, 0.7, 0.6, 0.5):
+            SCALE = scale
+            sys.stdout.write(f'{scale:<4}  ' + WORD.sub(sized, line.rstrip('\n')) + '\n')
+        return
+    if args[:1] == ['-s'] and len(args) > 1:
+        SCALE = float(args[1])
+        args = args[2:]
+    for name in args or ['-']:
+        f = sys.stdin if name == '-' else open(name, encoding='utf-8')
+        with f:
+            for line in f:
+                sys.stdout.write(WORD.sub(sized, line))
+
+
+if __name__ == '__main__':
+    try:
+        main(sys.argv[1:])
+    except OSError as e:
+        sys.exit(f'kn-cat: {e}')
+    except KeyboardInterrupt:
+        sys.exit(130)
