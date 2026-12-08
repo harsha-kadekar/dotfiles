@@ -378,7 +378,7 @@ def restart_command(window: object, cmd: object) -> list:
         return []
     name = os.path.basename(argv[0])
     if name == 'zellij':
-        session = zellij_session(getattr(window, 'title', '') or '', argv)
+        session = window_session(window, argv)
         return ['zellij', 'attach', '--create', session] if session else argv
     if name == 'claude':
         return ['claude', '--continue']
@@ -434,6 +434,10 @@ def _tick(timer_id: object = None) -> None:
         except Exception:
             pass
     _reap()
+    try:
+        _zellij_check()
+    except Exception:
+        pass
     _maybe_save()
     for tm in get_boss().all_tab_managers:
         tm.mark_tab_bar_dirty()
@@ -571,6 +575,96 @@ def zellij_host(title: str) -> str:
     return zellij_target(title)[0]
 
 
+# Zellij doesn't always send a new title when you change session: picking a
+# session in the session card (Ctrl+o i, then Tab) leaves the old session's
+# name in the title until the focused pane's title changes. So every few
+# seconds, while a kitty window runs Zellij here, ask Zellij which sessions
+# have clients. A window whose session has none left has moved: to the one
+# session with more clients than kitty windows showing it.
+_zj = {'at': 0.0, 'busy': False, 'clients': None, 'fix': {}}
+ZELLIJ_EVERY = 3.0
+_ZELLIJ_ENV = {k: v for k, v in os.environ.items() if not k.startswith('ZELLIJ')}
+
+
+def _zellij_poll() -> None:
+    clients = None
+    try:
+        from kitty.utils import which
+        exe = which('zellij') or 'zellij'
+
+        def out(*args: str) -> str:
+            return subprocess.run((exe,) + args, capture_output=True, text=True,
+                                  timeout=3, env=_ZELLIJ_ENV).stdout
+
+        clients = {}
+        for line in out('list-sessions', '--no-formatting').splitlines():
+            name = line.split(' ', 1)[0]
+            if name and 'EXITED' not in line:
+                rows = out('--session', name, 'action', 'list-clients').splitlines()
+                clients[name] = sum(1 for r in rows[1:] if r.strip())
+    except Exception:
+        clients = None
+    _zj.update(at=time.monotonic(), clients=clients, busy=False)
+
+
+def _zellij_windows() -> list:
+    """[(window, title, session from the title or command)] for the kitty
+    windows running Zellij on this computer."""
+    found = []
+    for w in list(get_boss().window_id_map.values()):
+        try:
+            procs = w.child.foreground_processes
+        except Exception:
+            continue
+        for p in procs:
+            argv = p.get('cmdline') or []
+            if argv and os.path.basename(argv[0]) == 'zellij':
+                title = getattr(w, 'title', '') or ''
+                found.append((w, title, zellij_session(title, argv)))
+                break
+    return found
+
+
+def _zellij_check() -> None:
+    """Called every INTERVAL: correct the session of windows that moved."""
+    wins = _zellij_windows()
+    fix = _zj['fix']
+    live = {w.id for w, _, _ in wins}
+    for wid in list(fix):                    # a new title from Zellij wins again
+        w = get_boss().window_id_map.get(wid)
+        if wid not in live or w is None or (getattr(w, 'title', '') or '') != fix[wid][0]:
+            del fix[wid]
+    if not wins:
+        return
+    if time.monotonic() - _zj['at'] > ZELLIJ_EVERY and not _zj['busy']:
+        _zj['busy'] = True
+        threading.Thread(target=_zellij_poll, name='tab-bar-zellij', daemon=True).start()
+    clients = _zj['clients']
+    if not clients:
+        return
+    shown = {w.id: (fix[w.id][1] if w.id in fix else s) for w, _, s in wins}
+    claimed: dict = {}
+    for wid, s in shown.items():
+        if clients.get(s):
+            claimed[s] = claimed.get(s, 0) + 1
+    for w, title, _ in wins:
+        if clients.get(shown[w.id]):
+            continue
+        moved = [s for s, n in clients.items() if n > claimed.get(s, 0)]
+        if len(moved) == 1:
+            fix[w.id] = (title, moved[0])
+            claimed[moved[0]] = claimed.get(moved[0], 0) + 1
+
+
+def window_session(w: object, argv: object) -> str:
+    """The Zellij session a kitty window running Zellij is in."""
+    title = getattr(w, 'title', '') or ''
+    fixed = _zj['fix'].get(getattr(w, 'id', None))
+    if fixed and fixed[0] == title:
+        return fixed[1]
+    return zellij_session(title, argv)
+
+
 def window_target(w: object) -> tuple:
     """(host label, ssh args, Zellij session) for a kitty window: host '' and
     args [] when it's on this computer, session '' when it doesn't run Zellij."""
@@ -588,7 +682,7 @@ def window_target(w: object) -> tuple:
         if name == 'zellij':
             title = getattr(w, 'title', '') or ''
             host, args = zellij_target(title)
-            return host, args, zellij_session(title, argv)
+            return host, args, window_session(w, argv)
         if name == 'ssh':
             args = argv[1:]
         elif name == 'kitten' and argv[1:2] == ['ssh']:
